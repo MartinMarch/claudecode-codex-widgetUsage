@@ -281,3 +281,20 @@ Why: the user wants to trust the numbers. A refresh button forces a new reading;
 - Tests: dedupe (same message twice → one row, count 2; different → two rows); ring buffer caps at 80; `force_next` does not clear an active 429 backoff for Claude.
 
 **Frontend (Claude):** `src/types.ts` `LogEntry`; `src/api.ts` `refreshNow()` and `fetchLogs()` (browser mock returns samples); header buttons ↻ and i; the i panel.
+
+
+### Task 12: Copilot account + chats, and instant sync (Codex: backend; Claude: UI)
+
+Spec section 7.
+
+**Model:** `Provider::Copilot` (serde "copilot"); `Snapshot` gains `pub copilot: ProviderUsage`; `CrewKind::Copilot` ("copilot"). Mirror in `src/types.ts` (Provider `"copilot"`, CrewKind `"copilot"`, `Snapshot.copilot`). Mock: Copilot 12 % used, plan "free", resets 2027-01-01; one Copilot crew member in the first project.
+
+**`copilot.rs` (usage):** `pub struct CopilotSource` like `CodexLive` (60 s cache, 429 backoff 2 to 15 min, `force_next()`, activity log source `"Copilot"` with "Uso leído: {n} de {total} créditos"). Windows: login from `~/.copilot/config.json` (strip `//` comment lines before parsing; `lastLoggedInUser.login`), token via `CredReadW(TargetName = "https://github.com:{login}.copilot-cli", CRED_TYPE_GENERIC)` decoded as UTF-16LE (windows-sys feature `Win32_Security_Credentials`). `GET https://api.github.com/copilot_internal/user` with headers Authorization `token {t}`, the app's existing generic user agent, Accept `application/json`. Map `quota_snapshots.chat`: primary `LimitWindow { used_percent: credits_used / entitlement * 100, resets_at: quota_reset_date_utc, window_minutes: 43_200 }`, secondary None, `plan` = "free" when `access_type_sku` contains "free", else `copilot_plan`. `tokens_5h` None. Non-Windows: Unavailable "De momento solo en Windows.". No login: Unavailable "Inicia sesión en Copilot CLI (`copilot`, luego `/login`).". Pure `fn parse_usage(body: &Value) -> Option<(LimitWindow, Option<String>)>` with a test using the real shape: `{"access_type_sku":"free_limited_copilot","copilot_plan":"individual","quota_reset_date_utc":"2027-01-01T00:00:00.000Z","quota_snapshots":{"chat":{"credits_used":24,"entitlement":200,"remaining":176}}}` gives 12.0 %.
+
+**`chats_copilot.rs`:** `pub fn read(home: &Path, now: SystemTime) -> Vec<Chat>` from `home/session-state/*/workspace.yaml` (parse the simple `key: value` lines; no YAML crate needed): id, `cwd`; activity = newest mtime of any file in the session dir (24 h window, same working/awake/asleep rules); `working` also true when `home/open-sessions-state.json[id].working == true`. Title = folder name of cwd. `env_id = "local"`, `context_percent = None`. Tests with synthetic dirs. Wire into `chats::read_all`; in grouping Copilot chats become `CrewKind::Copilot` crew, or the boss when the folder has no Claude chat (keep provider on the boss Chat so the UI can draw the right critter).
+
+**`watcher.rs` (instant sync):** crate `notify` (v6+, with `notify-debouncer-mini` or a manual 250 ms debounce). Start in `setup`: watch the existing ones of `claude::config_dir()/projects` (recursive), `codex::home()/sessions` (recursive), `~/.copilot/session-state` (recursive) and `~/.copilot` (non-recursive, for `open-sessions-state.json`). On any event (debounced 250 ms) `app.emit("activity-changed", ())`. Missing folders are skipped quietly; log "Vigilando N carpetas" once (source "App").
+
+**Commands:** none new; `snapshot` returns `copilot`; `refresh` also forces Copilot.
+
+Tests: parse_usage; Copilot chats (working flag from open-sessions-state, 24 h window); grouping with a Copilot-only folder (Copilot boss) and a mixed folder (Copilot crew). `cargo test`, `cargo clippy --all-targets -- -D warnings` must pass. Do not touch `src/` except `src/types.ts` and `src/mock.ts`.

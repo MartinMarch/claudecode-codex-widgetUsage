@@ -198,3 +198,38 @@ El usuario trabaja en varios sitios: este PC con Windows y su servidor Beelink, 
 - Pestañas sobre los proyectos: "Todos", "Este PC" y una por host SSH. La pestaña elegida se recuerda en `localStorage`.
 - Los dormidos se dibujan con los ojos cerrados, más apagados y con una "z" pequeña. Un proyecto sin nadie despierto muestra al jefe dormido.
 - Como mucho 5 proyectos por entorno, y una línea "+N proyectos más" si hay más.
+
+
+### 7. Copilot y sincronización instantánea (añadido el 2026-12-01)
+
+El usuario tiene ya los tres CLI en el PC: Claude Code, Codex y GitHub Copilot CLI (1.0.118). Pide dos cosas:
+- **Copilot como tercera cuenta**, con su uso y su mascota.
+- **Una sincronización "de experto"**: en cuanto un agente empiece una tarea, tiene que verse en el widget.
+
+**Uso de Copilot (comprobado el 2026-12-01).**
+- **Login.** Copilot CLI guarda su token (`gho_…`) en el Administrador de credenciales de Windows, en la entrada `https://github.com:{login}.copilot-cli`, codificado en UTF-16. `{login}` sale de `~/.copilot/config.json` (`lastLoggedInUser.login`; el archivo lleva comentarios `//`).
+- **Consulta.** `GET https://api.github.com/copilot_internal/user` con la cabecera `Authorization: token …`. El uso está en `quota_snapshots.chat`:
+  - `credits_used` es lo gastado y `entitlement` el total (200).
+  - El % usado es `credits_used / entitlement`.
+  - La renovación es `quota_reset_date_utc` (mensual).
+  - `copilot_plan` y `access_type_sku` dan el plan. Hoy es `free_limited_copilot`, es decir, Free.
+- El token solo se lee y solo va a api.github.com. La consulta tiene caché de 60 s y espera más ante un 429, igual que las demás.
+- En macOS y Linux el login está en el llavero. Queda fuera por ahora: la cuenta sale como no disponible, con un mensaje.
+
+**Chats de Copilot.**
+- Cada sesión está en `~/.copilot/session-state/<id>/workspace.yaml`, con `cwd`, `created_at` y `updated_at`.
+- `~/.copilot/open-sessions-state.json` (`{id: {working, refreshedAt}}`) dice al instante si una sesión abierta está trabajando.
+- La actividad es la modificación más reciente dentro de la carpeta de la sesión.
+- Cuando el CLI escriba eventos de uso, se podrá sacar la saturación del contexto. Hasta entonces, `contextPercent` es null.
+- Los chats de Copilot entran en los proyectos como un tipo más: son cuadrilla, y si no hay ningún Claude en la carpeta, Copilot hace de jefe.
+
+**Sincronización instantánea.**
+- Un vigilante de archivos (crate `notify`) observa:
+  - `~/.claude/projects`, de forma recursiva;
+  - `~/.codex/sessions`, de forma recursiva;
+  - `~/.copilot/session-state` y `~/.copilot/open-sessions-state.json`.
+- Agrupa los cambios durante 250 ms y emite el evento de Tauri `activity-changed`.
+- El frontend pide un snapshot en cuanto recibe ese evento. La lectura cada 20 s se mantiene como respaldo.
+- Las consultas remotas (Anthropic, OpenAI, GitHub, nube, SSH) no se aceleran: siguen con su caché, para no provocar un 429.
+
+**Mascota de Copilot.** Pixel art propio, no el logo oficial: una cabeza redonda con gafas de aviador y tonos violeta (`#a371f7` / `#8957e5`).
