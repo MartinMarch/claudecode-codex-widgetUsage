@@ -298,3 +298,25 @@ Spec section 7.
 **Commands:** none new; `snapshot` returns `copilot`; `refresh` also forces Copilot.
 
 Tests: parse_usage; Copilot chats (working flag from open-sessions-state, 24 h window); grouping with a Copilot-only folder (Copilot boss) and a mixed folder (Copilot crew). `cargo test`, `cargo clippy --all-targets -- -D warnings` must pass. Do not touch `src/` except `src/types.ts` and `src/mock.ts`.
+
+
+### Task 13: Agent Workshop viewer (Codex: backend; Claude: UI)
+
+The Agent Workshop is a separate repo (github.com/MartinMarch/Agent-Workshop) whose installer copies agent `.md` files to `~/.claude/agents/` and mascot SVGs to `~/.claude/agent-workshop/mascots/`. The widget only **views** them.
+
+**Agents (`agents.rs`):**
+- `#[derive(Clone, Serialize)] #[serde(rename_all = "camelCase")] pub struct AgentInfo { pub name: String, pub description: String, pub model: Option<String>, pub tools: Vec<String>, pub team: Option<String>, pub runs_on: Provider /* "runs-on" frontmatter: codex|copilot, else Claude */, pub scope: String /* "Usuario" or the project folder name */, pub path: String, pub mascot_svg: Option<String>, pub stats: AgentStats }`
+- `pub struct AgentStats { pub runs: u32, pub avg_tokens: Option<u64>, pub last_used: Option<String> }`
+- Sources: `claude::config_dir()/agents/*.md` (scope "Usuario"), plus `<cwd>/.claude/agents/*.md` for the start cwd of every Claude transcript modified in the last 7 days (scope = folder name of cwd; dedupe by path).
+- Frontmatter: the block between the first two `---` lines; simple `key: value` lines (strip quotes; `tools` is comma separated). Name falls back to the file stem.
+- Mascot: `claude::config_dir()/agent-workshop/mascots/<mascot>.svg` if `mascot:` is set and the file is under 64 KB; else None.
+- Stats (last 30 days): every `projects/*/<session>/subagents/agent-*.meta.json` whose `agentType` equals the agent name. A run = one such subagent; its tokens = sum over its `.jsonl` assistant lines of `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens`. `avg_tokens` = mean over runs; `last_used` = newest jsonl mtime (RFC 3339).
+- Tauri command `agents() -> Vec<AgentInfo>`, sorted by team then name.
+
+**Open an agent file:** Tauri command `open_agent(path: String) -> Result<(), String>`. Only allowed if `path` is a `.md` inside one of the agent folders found above (canonicalize and check the prefix). Open with VS Code when `code` is on PATH (Windows: `cmd /C code <path>` with CREATE_NO_WINDOW), otherwise the system default (Windows `cmd /C start "" <path>`, macOS `open`, Linux `xdg-open`). Log to activity source "Workshop".
+
+**Workshop window:** Tauri command `open_workshop()` creates (or focuses) a WebviewWindow labelled `workshop`, url `index.html?view=workshop`, title "Agent Workshop", 960x560, resizable, decorated, not transparent, not always-on-top. Add `"workshop"` to the windows list in `capabilities/default.json`.
+
+**Crew mascots and tool:** `CrewMember` gains `pub agent_type: Option<String>` (Claude subagents: `agentType` from meta; others None) and `pub runs_on: Provider` (Claude subagents: the matching agent's `runs-on` if an installed agent has that name, else Claude; Codex kinds: Codex; Copilot: Copilot; Claude chats: Claude).
+
+Mirror all new types in `src/types.ts`; mock: three AgentInfo samples (one per team, one with runsOn "codex") with tiny inline SVG mascots, and agentType/runsOn on mock crew members. Tests: frontmatter parsing (with and without team/mascot/runs-on), stats from synthetic subagent files, `open_agent` refuses a path outside the agent folders, crew `runs_on` mapping. `cargo test`, `cargo clippy --all-targets -- -D warnings` must pass. Do not edit `src/main.ts`, `src/styles.css`, `src/critters.ts`, `src/api.ts`.
