@@ -5,29 +5,47 @@ pub fn home() -> Option<PathBuf> {
     dirs::home_dir().map(|path| path.join(".copilot"))
 }
 
+/// The quota that actually limits you. Plans differ: Free meters `chat`
+/// credits; the student plan (and Pro) leave chat unlimited and meter
+/// `premium_interactions`. Take the first one with a real cap.
 #[cfg(any(windows, test))]
-fn parse_usage(body: &serde_json::Value) -> Option<(crate::model::LimitWindow, Option<String>)> {
-    let chat = &body["quota_snapshots"]["chat"];
-    let used = chat["credits_used"].as_f64()?;
-    let total = chat["entitlement"].as_f64()?;
-    if total <= 0.0 || used < 0.0 {
-        return None;
-    }
-    let plan = if body["access_type_sku"]
-        .as_str()
-        .is_some_and(|sku| sku.contains("free"))
-    {
+fn metered_quota(body: &serde_json::Value) -> Option<(f64, f64)> {
+    ["premium_interactions", "chat"].iter().find_map(|key| {
+        let q = &body["quota_snapshots"][*key];
+        if q["unlimited"].as_bool() == Some(true) {
+            return None;
+        }
+        let total = q["entitlement"].as_f64().filter(|t| *t > 0.0)?;
+        let used = q["credits_used"]
+            .as_f64()
+            .or_else(|| q["remaining"].as_f64().map(|r| total - r))
+            .filter(|u| *u >= 0.0)?;
+        Some((used, total))
+    })
+}
+
+#[cfg(any(windows, test))]
+fn plan_label(body: &serde_json::Value) -> Option<String> {
+    let sku = body["access_type_sku"].as_str().unwrap_or_default();
+    if sku.contains("educational") {
+        Some("estudiante".into())
+    } else if sku.contains("free") {
         Some("free".into())
     } else {
         body["copilot_plan"].as_str().map(str::to_owned)
-    };
+    }
+}
+
+#[cfg(any(windows, test))]
+fn parse_usage(body: &serde_json::Value) -> Option<(crate::model::LimitWindow, Option<String>)> {
+    let (used, total) = metered_quota(body)?;
     Some((
         crate::model::LimitWindow {
             used_percent: Some(used / total * 100.0),
             resets_at: body["quota_reset_date_utc"].as_str().map(str::to_owned),
             window_minutes: 43_200,
         },
-        plan,
+        plan_label(body),
     ))
 }
 
@@ -56,7 +74,7 @@ impl CopilotSource {
 
 #[cfg(windows)]
 mod windows {
-    use super::{home, parse_usage, Provider, ProviderUsage, Status};
+    use super::{home, metered_quota, parse_usage, Provider, ProviderUsage, Status};
     use crate::activity::{self, LogLevel};
     use reqwest::{header, StatusCode};
     use serde_json::Value;
@@ -182,15 +200,13 @@ mod windows {
             };
             let body = response.json::<Value>().await.map_err(|_| invalid())?;
             let (primary, plan) = parse_usage(&body).ok_or_else(invalid)?;
-            let chat = &body["quota_snapshots"]["chat"];
-            activity::record(
-                "Copilot",
-                LogLevel::Ok,
-                format!(
-                    "Uso leído: {} de {} créditos",
-                    chat["credits_used"], chat["entitlement"]
-                ),
-            );
+            if let Some((used, total)) = metered_quota(&body) {
+                activity::record(
+                    "Copilot",
+                    LogLevel::Ok,
+                    format!("Uso leído: {used} de {total} peticiones del mes"),
+                );
+            }
             Ok(ProviderUsage {
                 provider: Provider::Copilot,
                 status: Status::Ok,
@@ -270,6 +286,23 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn student_plan_meters_premium_requests() {
+        // Real shape after activating the student plan (2026-12-01).
+        let body = serde_json::json!({
+            "access_type_sku": "free_educational_quota", "copilot_plan": "individual",
+            "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+            "quota_snapshots": {
+                "chat": {"unlimited": true, "entitlement": 0, "credits_used": 0},
+                "completions": {"unlimited": true, "entitlement": 0, "credits_used": 0},
+                "premium_interactions": {"unlimited": false, "entitlement": 200, "credits_used": 50, "remaining": 150}
+            }
+        });
+        let (window, plan) = super::parse_usage(&body).unwrap();
+        assert_eq!(window.used_percent, Some(25.0));
+        assert_eq!(plan.as_deref(), Some("estudiante"));
+    }
 
     #[test]
     fn parses_monthly_free_chat_credits() {
