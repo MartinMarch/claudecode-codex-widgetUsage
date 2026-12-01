@@ -1,4 +1,5 @@
 mod activity;
+mod agents;
 mod chats;
 mod chats_claude;
 mod chats_codex;
@@ -72,6 +73,70 @@ async fn refresh(sources: State<'_, Sources>) -> Result<(), String> {
 #[tauri::command]
 fn logs() -> Vec<activity::LogEntry> {
     activity::entries()
+}
+
+#[tauri::command]
+async fn agents() -> Vec<agents::AgentInfo> {
+    tauri::async_runtime::spawn_blocking(|| {
+        claude::config_dir().map_or_else(Vec::new, |root| agents::read(&root, SystemTime::now()))
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn open_agent(path: String) -> Result<(), String> {
+    use activity::LogLevel;
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let path = claude::config_dir()
+            .and_then(|root| agents::checked_path(&root, std::path::Path::new(&path), SystemTime::now()))
+            .ok_or((LogLevel::Warn, "El archivo no está en una carpeta de agentes. Actualiza el Workshop y elige un agente de la lista."))?;
+        if agents::open(&path) {
+            Ok(())
+        } else {
+            Err((LogLevel::Error, "No se pudo abrir el archivo. Comprueba que VS Code o un editor para archivos Markdown esté instalado."))
+        }
+    })
+    .await
+    .unwrap_or(Err((LogLevel::Error, "No se pudo abrir el agente. Vuelve a intentarlo.")));
+    match result {
+        Ok(()) => {
+            activity::record("Workshop", LogLevel::Ok, "Apertura del archivo de agente solicitada");
+            Ok(())
+        }
+        Err((level, message)) => {
+            activity::record("Workshop", level, message);
+            Err(message.into())
+        }
+    }
+}
+
+#[tauri::command]
+async fn open_workshop(app: AppHandle) -> Result<(), String> {
+    let window = if let Some(window) = app.get_webview_window("workshop") {
+        (|| {
+            window.unminimize()?;
+            window.show()?;
+            Ok(window)
+        })()
+    } else {
+        tauri::WebviewWindowBuilder::new(
+            &app,
+            "workshop",
+            tauri::WebviewUrl::App("index.html?view=workshop".into()),
+        )
+        .title("Agent Workshop")
+        .inner_size(960.0, 560.0)
+        .resizable(true)
+        .decorations(true)
+        .transparent(false)
+        .always_on_top(false)
+        .build()
+    };
+    window
+        .and_then(|window| window.set_focus())
+        .map_err(|_| "No se pudo abrir el Workshop. Vuelve a intentarlo.".into())
 }
 
 #[derive(Serialize)]
@@ -270,7 +335,9 @@ pub fn run() {
             watcher::start(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, refresh, logs, platform_info])
+        .invoke_handler(tauri::generate_handler![
+            snapshot, refresh, logs, platform_info, agents, open_agent, open_workshop
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Agent Gauge");
 }

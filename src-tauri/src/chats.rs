@@ -1,3 +1,4 @@
+use crate::agents::Runners;
 use crate::model::{Chat, CrewKind, CrewMember, EnvKind, Environment, Project, Provider, Subagent};
 use crate::tail::folder_name;
 use crate::{chats_claude, chats_codex, chats_copilot, chats_remote, claude, codex, copilot};
@@ -16,7 +17,10 @@ pub fn normalize_cwd(cwd: &str) -> String {
     }
 }
 
-pub fn group(all: Vec<Chat>) -> Vec<Project> {
+fn group_with_agents(
+    all: Vec<Chat>,
+    runner: impl Fn(Option<&str>, &str) -> Option<Provider>,
+) -> Vec<Project> {
     let mut by_environment = BTreeMap::<_, BTreeMap<_, Vec<_>>>::new();
     for chat in all {
         by_environment
@@ -31,7 +35,14 @@ pub fn group(all: Vec<Chat>) -> Vec<Project> {
         adopt_nested(&mut folders);
         let mut local_projects: Vec<_> = folders
             .into_iter()
-            .map(|(id, chats)| project(id.unwrap_or_else(|| "sin-carpeta".into()), &env_id, chats))
+            .map(|(id, chats)| {
+                project(
+                    id.unwrap_or_else(|| "sin-carpeta".into()),
+                    &env_id,
+                    chats,
+                    &runner,
+                )
+            })
             .collect();
         local_projects.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
         projects.extend(local_projects.into_iter().take(MAX_PROJECTS));
@@ -74,7 +85,12 @@ fn adopt_nested(folders: &mut BTreeMap<Option<String>, Vec<Chat>>) {
     }
 }
 
-fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
+fn project(
+    id: String,
+    env_id: &str,
+    mut chats: Vec<Chat>,
+    runner: &impl Fn(Option<&str>, &str) -> Option<Provider>,
+) -> Project {
     // The readers emit fixed-width UTC timestamps, so lexical order is chronological.
     let boss_index = chats
         .iter()
@@ -100,6 +116,7 @@ fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
         crew.extend(subagent_members(
             std::mem::take(&mut boss.subagents),
             CrewKind::ClaudeSub,
+            |name| runner(boss.cwd.as_deref(), name),
         ));
         boss.more_subagents = 0;
     }
@@ -108,13 +125,17 @@ fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
             Provider::Claude => CrewKind::ClaudeChat,
             Provider::Copilot => CrewKind::Copilot,
             Provider::Codex => {
-                crew.extend(subagent_members(chat.subagents, CrewKind::CodexSub));
+                crew.extend(subagent_members(chat.subagents, CrewKind::CodexSub, |_| {
+                    None
+                }));
                 CrewKind::Codex
             }
         };
         crew.push(CrewMember {
             id: chat.id,
             kind,
+            agent_type: None,
+            runs_on: chat.provider,
             name: chat.title,
             working: chat.working,
             asleep: chat.asleep,
@@ -155,21 +176,43 @@ fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
     }
 }
 
-fn subagent_members(agents: Vec<Subagent>, kind: CrewKind) -> impl Iterator<Item = CrewMember> {
-    agents.into_iter().map(move |agent| CrewMember {
-        id: agent.id,
-        kind,
-        name: agent.name,
-        working: agent.working,
-        asleep: agent.asleep,
-        context_percent: None,
-        last_activity: agent.last_activity,
+fn subagent_members(
+    agents: Vec<Subagent>,
+    kind: CrewKind,
+    runner: impl Fn(&str) -> Option<Provider>,
+) -> impl Iterator<Item = CrewMember> {
+    agents.into_iter().map(move |agent| {
+        let (agent_type, runs_on) = if kind == CrewKind::ClaudeSub {
+            let runs_on = agent
+                .kind
+                .as_deref()
+                .and_then(&runner)
+                .unwrap_or(Provider::Claude);
+            (agent.kind, runs_on)
+        } else {
+            (None, Provider::Codex)
+        };
+        CrewMember {
+            id: agent.id,
+            kind,
+            agent_type,
+            runs_on,
+            name: agent.name,
+            working: agent.working,
+            asleep: agent.asleep,
+            context_percent: None,
+            last_activity: agent.last_activity,
+        }
     })
 }
 
 /// `cloud` are Claude sessions in Anthropic's cloud (see `cloud_claude`), read async by the caller.
 pub fn read_all(now: SystemTime, cloud: Vec<Chat>) -> (Vec<Environment>, Vec<Project>) {
-    let mut all = claude::config_dir().map_or_else(Vec::new, |root| chats_claude::read(&root, now));
+    let root = claude::config_dir();
+    let mut all = root
+        .as_deref()
+        .map_or_else(Vec::new, |root| chats_claude::read(root, now));
+    let runners = std::cell::OnceCell::new();
     all.extend(cloud);
     if let Some(home) = codex::home() {
         all.extend(chats_codex::read(&home, now));
@@ -181,7 +224,14 @@ pub fn read_all(now: SystemTime, cloud: Vec<Chat>) -> (Vec<Environment>, Vec<Pro
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     all.extend(chats_remote::read(now_ms));
-    let projects = group(all);
+    let projects = group_with_agents(all, |cwd, name| {
+        runners
+            .get_or_init(|| {
+                root.as_deref()
+                    .map_or_else(Runners::default, |root| Runners::read(root, now))
+            })
+            .for_agent(cwd, name)
+    });
     let mut environments = vec![Environment {
         id: "local".into(),
         name: "Este PC".into(),
@@ -204,8 +254,11 @@ pub fn read_all(now: SystemTime, cloud: Vec<Chat>) -> (Vec<Environment>, Vec<Pro
 
 #[cfg(test)]
 mod tests {
-    use super::group;
     use crate::model::{Chat, CrewKind, Provider, Subagent};
+
+    fn group(all: Vec<Chat>) -> Vec<crate::model::Project> {
+        super::group_with_agents(all, |_, _| None)
+    }
 
     fn chat(second: u8, provider: Provider) -> Chat {
         Chat {
@@ -268,6 +321,38 @@ mod tests {
         assert_eq!(project.crew.len(), 1);
         assert_eq!(project.crew[0].kind, CrewKind::Codex);
         assert_eq!(project.crew[0].context_percent, Some(3.0));
+    }
+
+    #[test]
+    fn crew_uses_the_installed_runner_for_claude_subagents() {
+        let mut boss = chat(5, Provider::Claude);
+        boss.subagents = vec![subagent(1, false), subagent(2, false)];
+        boss.subagents[0].kind = Some("reviewer".into());
+        boss.subagents[1].kind = Some("unknown".into());
+        let mut codex = chat(4, Provider::Codex);
+        codex.subagents.push(subagent(3, false));
+        let projects = super::group_with_agents(
+            vec![
+                boss,
+                codex,
+                chat(6, Provider::Copilot),
+                chat(0, Provider::Claude),
+            ],
+            |_, name| (name == "reviewer").then_some(Provider::Codex),
+        );
+        let crew = &projects[0].crew;
+        for (id, agent_type, runs_on) in [
+            ("1", Some("reviewer"), Provider::Codex),
+            ("2", Some("unknown"), Provider::Claude),
+            ("3", None, Provider::Codex),
+            ("4", None, Provider::Codex),
+            ("6", None, Provider::Copilot),
+            ("0", None, Provider::Claude),
+        ] {
+            let member = crew.iter().find(|member| member.id == id).unwrap();
+            assert_eq!(member.agent_type.as_deref(), agent_type);
+            assert_eq!(member.runs_on, runs_on);
+        }
     }
 
     #[test]
@@ -399,7 +484,10 @@ mod tests {
     #[test]
     fn claude_is_boss_and_copilot_joins_the_crew() {
         let projects = group(vec![chat(1, Provider::Claude), chat(2, Provider::Copilot)]);
-        assert_eq!(projects[0].boss.as_ref().unwrap().provider, Provider::Claude);
+        assert_eq!(
+            projects[0].boss.as_ref().unwrap().provider,
+            Provider::Claude
+        );
         assert_eq!(projects[0].crew[0].kind, CrewKind::Copilot);
     }
 

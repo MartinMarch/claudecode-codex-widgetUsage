@@ -1,4 +1,4 @@
-import type { LogEntry, PlatformInfo, Snapshot } from "./types";
+import type { AgentInfo, LogEntry, PlatformInfo, Snapshot } from "./types";
 import { mockSnapshot } from "./mock";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
@@ -61,4 +61,31 @@ export async function fetchLogs(): Promise<LogEntry[]> {
   }
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<LogEntry[]>("logs");
+}
+
+/** Installed Claude Code agents (user and recent projects), with stats. */
+export async function fetchAgents(): Promise<AgentInfo[]> {
+  if (!inTauri) {
+    const { mockAgents } = await import("./mock");
+    return mockAgents();
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentInfo[]>("agents");
+}
+
+/** Opens an agent's .md in VS Code (or the default editor). */
+export async function openAgent(path: string): Promise<void> {
+  if (!inTauri) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_agent", { path });
+}
+
+/** Opens (or focuses) the wide Agent Workshop window. */
+export async function openWorkshop(): Promise<void> {
+  if (!inTauri) {
+    window.open("?view=workshop", "_blank");
+    return;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_workshop");
 }

@@ -50,11 +50,32 @@ export type CrewKind = "codex" | "codex-sub" | "claude-chat" | "claude-sub" | "c
 export interface CrewMember {
   id: string;
   kind: CrewKind;
+  agentType: string | null;
+  runsOn: Provider;
   name: string;
   working: boolean;
   asleep: boolean;
   contextPercent: number | null;
   lastActivity: string;
+}
+
+export interface AgentStats {
+  runs: number;
+  avgTokens: number | null;
+  lastUsed: string | null;
+}
+
+export interface AgentInfo {
+  name: string;
+  description: string;
+  model: string | null;
+  tools: string[];
+  team: string | null;
+  runsOn: Provider;
+  scope: string;
+  path: string;
+  mascotSvg: string | null;
+  stats: AgentStats;
 }
 
 export interface Project {

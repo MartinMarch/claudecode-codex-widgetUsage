@@ -110,6 +110,8 @@ pub enum CrewKind {
 pub struct CrewMember {
     pub id: String,
     pub kind: CrewKind,
+    pub agent_type: Option<String>,
+    pub runs_on: Provider,
     pub name: String,
     pub working: bool,
     pub asleep: bool,

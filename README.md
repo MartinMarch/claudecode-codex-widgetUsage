@@ -1,22 +1,28 @@
 # Agent Gauge
 
-Un widget de escritorio, siempre visible y de cristal esmerilado, para quien trabaja con **Claude Code** y **Codex** a la vez. Te dice de un vistazo cuánto te queda en cada cuenta y qué agentes están trabajando ahora mismo, en tu ordenador, en tus servidores por SSH y en la nube.
+Un widget de escritorio, siempre visible y de cristal esmerilado, para quien trabaja con **Claude Code**, **Codex** y **GitHub Copilot** a la vez. Te dice de un vistazo cuánto te queda en cada cuenta y qué agentes están trabajando ahora mismo, en tu ordenador, en tus servidores por SSH y en la nube.
 
 <p align="center">
   <img src="docs/preview.png" alt="Agent Gauge: uso de Claude Code y Codex, y proyectos con sus agentes" width="400">
 </p>
 
 <p align="center">
-  <img src="docs/preview-compact.png" alt="Modo compacto: cada bichito se rellena con lo que te queda" width="400">
+  <img src="docs/preview-compact.png" alt="Modo compacto: cada bichito se rellena con lo que te queda" width="460">
+</p>
+
+<p align="center">
+  <img src="docs/workshop.png" alt="Agent Workshop: tus subagentes por equipos, con su mascota y cuánto gastan" width="760">
 </p>
 
 ## Qué te enseña
 
-- **Cuánto has gastado** de la sesión de 5 horas de Claude Code y de Codex, cuándo se renueva y, al pasar el ratón, el límite semanal, los tokens y el ritmo que llevas. Si a este ritmo vas a llegar al límite antes de la renovación, el arco se pone rojo y te dice cuándo.
+- **Cuánto has gastado** en cada cuenta: la sesión de 5 horas de Claude Code y de Codex y las peticiones del mes de Copilot, cuándo se renueva y, al pasar el ratón, el límite semanal, los tokens y el ritmo que llevas. Si a este ritmo vas a llegar al límite antes de la renovación, el arco se pone rojo y te dice cuándo.
 - **Tus proyectos activos**, cada uno con su "jefe" (el chat de Claude que manda) y su "cuadrilla" (los Codex y subagentes que ha lanzado). Mientras trabajan, el jefe da latigazos de dibujos animados y la cuadrilla suda. Al pasar el ratón ves quién es quién.
 - **Dónde corre cada cosa**, con pestañas: este PC, cada servidor al que entras por SSH y la nube de Claude (sesiones sobre tus repositorios de GitHub).
 - **Agentes dormidos**: lo que trabajó en las últimas 24 horas sigue saliendo, con los ojos cerrados, para que sepas qué tienes abierto.
 - **Lo saturado que está cada chat**: una barrita con el % de contexto usado, que se pone roja cuando toca empezar uno nuevo.
+- **Al instante**: el widget vigila las carpetas donde escriben los tres CLI y se actualiza en cuanto un agente empieza a trabajar.
+- **Agent Workshop**: con el botón de cuadrícula se abre una ventana con tus subagentes de Claude Code, por equipos, con su mascota, su modelo, con qué herramienta trabajan y cuánto gastan de media. Desde ahí abres su `.md` para leerlo o editarlo. En la cuadrilla, cada subagente lleva la mascota de su agente y, al pasar el ratón, dice si está usando Claude, Codex o Copilot.
 - **Modo compacto**: con el botón ⌃ el widget se queda en una píldora. Cada bichito está vaciado y se rellena de abajo arriba con lo que te queda.
 
 ## Instalar
@@ -90,6 +96,8 @@ El widget no usa claves de API: aprovecha los inicios de sesión que ya tienes.
 |---|---|
 | El uso de Claude Code y tus sesiones en la nube | Haber iniciado sesión en Claude Code (con el comando `claude` o desde la app de escritorio de Claude) |
 | El uso de Codex | Haber iniciado sesión en Codex (`codex login`) |
+| El uso de Copilot (de momento solo en Windows) | Haber iniciado sesión en Copilot CLI (`copilot`, luego `/login`) |
+| Tus agentes en el Agent Workshop | Tener agentes en `~/.claude/agents`, por ejemplo instalando la biblioteca [Agent Workshop](https://github.com/MartinMarch/Agent-Workshop) |
 | Los Codex de un servidor SSH | Que ese servidor acepte tu clave SSH sin contraseña (ver abajo) |
 
 **Servidores por SSH.** Cuando trabajas con Claude sobre un servidor por SSH, el widget le pregunta qué Codex tiene en marcha. Solo puede entrar con tu clave, nunca con contraseña. Si el servidor todavía no la acepta, autorízala una vez (te pedirá la contraseña del servidor):
@@ -107,10 +115,12 @@ Todo se procesa en tu ordenador. De tus conversaciones solo se leen metadatos (t
 | Uso de Claude Code | El mismo servicio que `/usage`, con tu login de Claude Code | Anthropic |
 | Sesiones de Claude en la nube | El mismo servicio con el que Claude Code lista tus sesiones web | Anthropic |
 | Uso de Codex | El mismo servicio que `/status`, con el login de `~/.codex/auth.json` | OpenAI |
+| Uso de Copilot | El servicio de cuota de GitHub, con el login que Copilot CLI guarda en el Administrador de credenciales de Windows | GitHub |
+| Agentes y sus estadísticas | `~/.claude/agents`, `.claude/agents` de tus proyectos y los subagentes de tus chats | Nadie |
 | Chats y subagentes locales | `~/.claude/projects` y `~/.codex/sessions` | Nadie |
 | Codex en servidores SSH | Un script de solo lectura que se ejecuta por SSH en tu servidor | Tu servidor |
 
-- El login de Codex solo se lee; nunca se renueva ni se modifica.
+- Los logins de Codex y de Copilot solo se leen; nunca se renuevan ni se modifican.
 - El de Claude se renueva cuando caduca, igual que hace Claude Code, y se guarda sin tocar el resto del archivo. En macOS, el acceso al Llavero es de solo lectura.
 - Las carpetas se pueden cambiar con las variables `CLAUDE_CONFIG_DIR` y `CODEX_HOME`.
 
@@ -164,6 +174,7 @@ git push origin v0.2.0
 src/                    interfaz (TypeScript + CSS, sin framework)
   main.ts               render, pestañas, modo compacto y lectura cada 20 s
   critters.ts           los bichitos en pixel art y el látigo
+  workshop.ts           la ventana Agent Workshop
   gauge.ts              el arco de cada cuenta
   format.ts             tiempos, tokens y proyección de ritmo
   mock.ts               datos de ejemplo para el navegador
@@ -172,6 +183,10 @@ src-tauri/src/
   claude.rs             uso de Claude Code y renovación del login
   codex.rs              uso de Codex a partir de sus registros
   codex_live.rs         uso de Codex en directo (como /status)
+  copilot.rs            uso de Copilot (cuota de GitHub)
+  chats_copilot.rs      sesiones de Copilot CLI
+  agents.rs             agentes de Claude Code y sus estadísticas (Agent Workshop)
+  watcher.rs            avisos al instante cuando los CLI escriben
   cloud_claude.rs       sesiones de Claude en la nube, por repositorio
   chats_claude.rs       chats y subagentes locales de Claude
   chats_codex.rs        chats y subagentes locales de Codex

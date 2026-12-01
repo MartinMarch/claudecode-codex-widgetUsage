@@ -2,11 +2,12 @@ import "@fontsource-variable/unbounded";
 import "@fontsource-variable/manrope";
 import "./styles.css";
 
-import { fetchLogs, fetchPlatform, fetchSnapshot, fitWindow, hideWindow, refreshNow } from "./api";
+import { fetchAgents, fetchLogs, fetchPlatform, fetchSnapshot, fitWindow, hideWindow, openWorkshop, refreshNow } from "./api";
+import { mascotImg, startWorkshop } from "./workshop";
 import { bossCritter, claudeCritter, codexCritter, copilotCritter, fillCritter, whip } from "./critters";
 import { duration, folder, projection, since, tokens } from "./format";
 import { gauge } from "./gauge";
-import type { CrewMember, LogEntry, Project, Provider, ProviderUsage, Snapshot } from "./types";
+import type { AgentInfo, CrewMember, LogEntry, Project, Provider, ProviderUsage, Snapshot } from "./types";
 
 const POLL_MS = 20_000;
 const NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot" } as const;
@@ -151,11 +152,19 @@ function account(u: ProviderUsage, working: boolean): string {
   </section>`;
 }
 
+/** Installed agents by name, so subagents can wear their agent's mascot. */
+let agentsByName = new Map<string, AgentInfo>();
+
 function mate(m: CrewMember): string {
   const small = m.kind === "codex-sub" || m.kind === "claude-sub";
-  const art = critterFor(kindProvider(m.kind), { small, awake: !m.asleep });
+  const agent = m.agentType ? agentsByName.get(m.agentType) : undefined;
+  const art = agent?.mascotSvg
+    ? mascotImg(agent.mascotSvg, small ? 22 : 26, m.runsOn)
+    : critterFor(kindProvider(m.kind), { small, awake: !m.asleep });
   const state = m.asleep ? " is-asleep" : m.working ? "" : " is-idle";
-  return `<span class="mate${state}" title="${esc(m.name)}"><span class="sweat"></span>${m.asleep ? `<span class="zzz">z</span>` : ""}${art}</span>`;
+  const tool = m.runsOn;
+  const tip = `<span class="tip" role="tooltip">${critterFor(tool, { small: true })}<span>${esc(m.name)} <small>· usa ${NAMES[tool]}</small></span></span>`;
+  return `<span class="mate${state}" aria-label="${esc(m.name)}, usa ${NAMES[tool]}">${tip}<span class="sweat"></span>${m.asleep ? `<span class="zzz">z</span>` : ""}${art}</span>`;
 }
 
 function whoRow(provider: Provider, name: string, label: string, working: boolean, right: string): string {
@@ -243,6 +252,9 @@ function render(s: Snapshot, prev: Snapshot | null) {
     <span class="updated" data-tauri-drag-region>Actualizado ${since(s.takenAt)}</span>
     <span class="pill" data-tauri-drag-region>${pill(s.claude)}${pill(s.codex)}${pill(s.copilot)}</span>
     <span class="controls${hasAlert() ? " has-alert" : ""}">
+      <button type="button" data-act="workshop" aria-label="Abrir Agent Workshop" title="Agent Workshop">
+        <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
+      </button>
       <button type="button" data-act="refresh" class="${refreshing ? "is-spinning" : ""}" aria-label="Actualizar ahora" title="Actualizar ahora">
         <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 3v3h-3"/></svg>
       </button>
@@ -291,6 +303,25 @@ function render(s: Snapshot, prev: Snapshot | null) {
   }
 }
 
+async function loadAgents() {
+  try {
+    agentsByName = new Map((await fetchAgents()).map((a) => [a.name, a]));
+    if (last) render(last, null);
+  } catch {
+    /* mascots fall back to each tool's critter */
+  }
+}
+
+// The same page draws either the widget or the wide Agent Workshop window.
+if (new URLSearchParams(location.search).get("view") === "workshop") {
+  void startWorkshop(root);
+} else {
+  startWidget();
+}
+
+function startWidget() {
+void loadAgents();
+setInterval(() => void loadAgents(), 5 * 60_000);
 root.addEventListener("click", async (e) => {
   const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-env]");
   if (tabBtn) {
@@ -306,6 +337,7 @@ root.addEventListener("click", async (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-act]");
   if (!btn) return;
   if (btn.dataset.act === "hide") return hideWindow();
+  if (btn.dataset.act === "workshop") return openWorkshop();
   if (btn.dataset.act === "info") {
     infoOpen = !infoOpen;
     if (infoOpen) await loadLogs();
@@ -381,3 +413,4 @@ if ("__TAURI_INTERNALS__" in window) {
 }
 // Countdowns and "updated" text without re-reading data.
 setInterval(() => last && !document.hidden && render(last, null), 30_000);
+}

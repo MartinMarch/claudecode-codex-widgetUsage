@@ -1,5 +1,6 @@
 use crate::model::{Chat, Provider, Subagent};
 use crate::tail::{activity, folder_name, read_head, read_tail, TAIL_BYTES};
+use serde::Deserialize;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -29,6 +30,19 @@ pub fn read(root: &Path, now: SystemTime) -> Vec<Chat> {
     chats
 }
 
+pub fn start_cwd(path: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Cwd {
+        cwd: String,
+    }
+
+    read_head(path, TAIL_BYTES).lines().find_map(|line| {
+        serde_json::from_str::<Cwd>(line)
+            .ok()
+            .map(|entry| entry.cwd)
+    })
+}
+
 fn read_chat(path: &Path, project: &str, env_id: &str, now: SystemTime) -> Option<Chat> {
     if path.extension()?.to_str()? != "jsonl" || !path.is_file() {
         return None;
@@ -37,11 +51,7 @@ fn read_chat(path: &Path, project: &str, env_id: &str, now: SystemTime) -> Optio
     let (last_activity, working, asleep) = activity(path, now)?;
     // The folder the chat started in names its project. Later lines follow the
     // agent's `cd`s into subfolders, which would split one project in two.
-    let start_cwd = read_head(path, TAIL_BYTES).lines().find_map(|line| {
-        serde_json::from_str::<Value>(line).ok()?["cwd"]
-            .as_str()
-            .map(str::to_owned)
-    });
+    let start_cwd = start_cwd(path);
     let mut cwd = None;
     let mut title = None;
     let mut context_percent = None;
