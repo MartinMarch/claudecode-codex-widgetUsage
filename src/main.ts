@@ -332,7 +332,7 @@ root.addEventListener("click", async (e) => {
 });
 
 // The window hugs the panel: whatever the content needs, never a scrollbar.
-new ResizeObserver(() => fitWindow(root.offsetHeight)).observe(root);
+new ResizeObserver(() => fitWindow(root.offsetWidth, root.offsetHeight)).observe(root);
 
 async function tick() {
   try {

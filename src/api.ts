@@ -15,13 +15,24 @@ export async function fetchPlatform(): Promise<PlatformInfo> {
   return invoke<PlatformInfo>("platform_info");
 }
 
-let lastHeight = 0;
-export async function fitWindow(height: number): Promise<void> {
+let lastSize = { w: 0, h: 0 };
+/**
+ * Resizes the window to the panel. When the width changes (compact mode is
+ * wider) the right edge stays put, so the widget never slides off-screen.
+ */
+export async function fitWindow(width: number, height: number): Promise<void> {
+  const w = Math.ceil(width);
   const h = Math.ceil(height);
-  if (!inTauri || h === lastHeight || h === 0) return;
-  lastHeight = h;
-  const { getCurrentWindow, LogicalSize } = await import("@tauri-apps/api/window");
-  await getCurrentWindow().setSize(new LogicalSize(340, h));
+  if (!inTauri || h === 0 || (w === lastSize.w && h === lastSize.h)) return;
+  const { getCurrentWindow, LogicalSize, PhysicalPosition } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  if (lastSize.w && w !== lastSize.w) {
+    const [pos, scale] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
+    const dx = Math.round((w - lastSize.w) * scale);
+    await win.setPosition(new PhysicalPosition(pos.x - dx, pos.y));
+  }
+  lastSize = { w, h };
+  await win.setSize(new LogicalSize(w, h));
 }
 
 export async function hideWindow(): Promise<void> {

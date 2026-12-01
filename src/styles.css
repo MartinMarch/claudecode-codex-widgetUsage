@@ -483,3 +483,9 @@ body.compact .controls {
 }
 body.compact .controls.has-alert { opacity: 0; }
 body.compact .widget:hover .controls { opacity: 1; }
+
+/* Compact, roomier: three critters with their numbers side by side. */
+body.compact .widget { width: 460px; padding: 0 14px 0 18px; }
+body.compact .pill { justify-content: space-between; gap: 14px; }
+body.compact .pill-item { gap: 8px; font-size: 21px; }
+body.compact .fill-critter, body.compact .fill-critter .critter-svg { width: 38px; height: 38px; }
