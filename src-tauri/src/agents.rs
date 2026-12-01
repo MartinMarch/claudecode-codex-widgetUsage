@@ -35,6 +35,17 @@ pub struct AgentStats {
     pub last_used: Option<String>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamInfo {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub lead: Option<String>,
+    pub members: Vec<String>,
+    pub mascot_svg: Option<String>,
+}
+
 struct AgentFolder {
     path: PathBuf,
     cwd: Option<PathBuf>,
@@ -329,6 +340,48 @@ fn mascot(root: &Path, name: &str) -> Option<String> {
     (svg.len() < MASCOT_LIMIT as usize).then_some(svg)
 }
 
+pub fn read_teams(root: &Path) -> Vec<TeamInfo> {
+    let Some(dir) = root.join("agent-workshop/teams").canonicalize().ok() else {
+        return Vec::new();
+    };
+    let mut paths: Vec<_> = entries(&dir)
+        .filter_map(|entry| markdown_in(&dir, &entry.path()))
+        .collect();
+    paths.sort_unstable();
+    let mut teams: Vec<_> = paths
+        .into_iter()
+        .filter_map(|path| {
+            let mut fields = frontmatter(&path)?;
+            let name = fields
+                .remove("name")
+                .or_else(|| path.file_stem()?.to_str().map(str::to_owned))?;
+            let title = fields.remove("title").unwrap_or_else(|| name.clone());
+            let members = fields
+                .remove("members")
+                .into_iter()
+                .flat_map(|value| value.split(',').map(str::to_owned).collect::<Vec<_>>())
+                .map(|member| unquote(member.trim()).trim().to_owned())
+                .filter(|member| !member.is_empty())
+                .collect();
+            Some(TeamInfo {
+                name,
+                title,
+                description: fields.remove("description").unwrap_or_default(),
+                lead: fields.remove("lead"),
+                members,
+                mascot_svg: fields.get("mascot").and_then(|name| mascot(root, name)),
+            })
+        })
+        .collect();
+    teams.sort_by(|a, b| {
+        a.title
+            .to_lowercase()
+            .cmp(&b.title.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    teams
+}
+
 pub fn read(root: &Path, now: SystemTime) -> Vec<AgentInfo> {
     let mut agents = Vec::new();
     for folder in folders(root, now) {
@@ -529,6 +582,28 @@ mod tests {
         assert_eq!(reviewer.team.as_deref(), Some("QA"));
         assert_eq!(reviewer.runs_on, Provider::Codex);
         assert_eq!(reviewer.mascot_svg.as_deref(), Some("<svg/>"));
+    }
+
+    #[test]
+    fn reads_teams_sorted_by_title_with_mascot() {
+        let f = Fixture::new("teams");
+        f.write("agent-workshop/mascots/owl.svg", "<svg/>");
+        f.write(
+            "agent-workshop/teams/zeta.md",
+            "---\nname: zeta\ntitle: Zebra team\ndescription: Reviews changes\nlead: reviewer\nmembers: reviewer, tester\nmascot: owl\n---\n",
+        );
+        f.write("agent-workshop/teams/alpha.md", "---\nname: alpha\n---\n");
+
+        let teams = read_teams(&f.0);
+
+        assert_eq!(teams.len(), 2);
+        assert_eq!(teams[0].name, "alpha");
+        assert_eq!(teams[0].title, "alpha");
+        assert_eq!(teams[1].title, "Zebra team");
+        assert_eq!(teams[1].description, "Reviews changes");
+        assert_eq!(teams[1].lead.as_deref(), Some("reviewer"));
+        assert_eq!(teams[1].members, ["reviewer", "tester"]);
+        assert_eq!(teams[1].mascot_svg.as_deref(), Some("<svg/>"));
     }
 
     #[test]

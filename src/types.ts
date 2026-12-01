@@ -124,3 +124,14 @@ export interface LogEntry {
   /** How many times in a row this same message happened. */
   count: number;
 }
+
+/** A team from the Agent Workshop library (~/.claude/agent-workshop/teams/*.md). */
+export interface TeamInfo {
+  /** Matches the `team:` field of its agents. */
+  name: string;
+  title: string;
+  description: string;
+  lead: string | null;
+  members: string[];
+  mascotSvg: string | null;
+}

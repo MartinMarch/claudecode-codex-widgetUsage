@@ -320,3 +320,14 @@ The Agent Workshop is a separate repo (github.com/MartinMarch/Agent-Workshop) wh
 **Crew mascots and tool:** `CrewMember` gains `pub agent_type: Option<String>` (Claude subagents: `agentType` from meta; others None) and `pub runs_on: Provider` (Claude subagents: the matching agent's `runs-on` if an installed agent has that name, else Claude; Codex kinds: Codex; Copilot: Copilot; Claude chats: Claude).
 
 Mirror all new types in `src/types.ts`; mock: three AgentInfo samples (one per team, one with runsOn "codex") with tiny inline SVG mascots, and agentType/runsOn on mock crew members. Tests: frontmatter parsing (with and without team/mascot/runs-on), stats from synthetic subagent files, `open_agent` refuses a path outside the agent folders, crew `runs_on` mapping. `cargo test`, `cargo clippy --all-targets -- -D warnings` must pass. Do not edit `src/main.ts`, `src/styles.css`, `src/critters.ts`, `src/api.ts`.
+
+
+### Task 14: Workshop teams and glass window (Codex: backend; designer agent: UI)
+
+**Teams (`agents.rs`):** `TeamInfo { name, title, description, lead: Option<String>, members: Vec<String>, mascot_svg: Option<String> }` (camelCase; already mirrored in `src/types.ts`, do not edit TS). Read `claude::config_dir()/agent-workshop/teams/*.md`: frontmatter `name`, `title` (fallback name), `description`, `lead`, `members` (comma separated), `mascot` (SVG from `agent-workshop/mascots/<mascot>.svg`, same 64 KB rule). Command `teams() -> Vec<TeamInfo>` sorted by title. Test with a synthetic team file.
+
+**Glass Workshop window (`lib.rs` `open_workshop`):** build it like the main widget: `.transparent(true)`, `.decorations(false)`, `.shadow(true)`, `theme(Some(tauri::Theme::Dark))`, inner size 1040x620, min size 760x460, resizable, not always-on-top; after building, apply the same glass as the main window (`apply_glass`, which on Windows also rounds corners and keeps the acrylic active when unfocused). The frontend draws its own title bar.
+
+**Capabilities:** the `workshop` window also needs `core:window:allow-minimize`, `core:window:allow-close` and `core:window:allow-start-dragging` (add the two new ones to `capabilities/default.json`).
+
+Must pass: `cargo test`, `cargo clippy --all-targets -- -D warnings`. Do not edit anything under `src/`.

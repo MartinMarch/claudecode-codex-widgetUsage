@@ -1,4 +1,4 @@
-import type { AgentInfo, LogEntry, PlatformInfo, Snapshot } from "./types";
+import type { AgentInfo, LogEntry, PlatformInfo, Snapshot, TeamInfo } from "./types";
 import { mockSnapshot } from "./mock";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
@@ -88,4 +88,30 @@ export async function openWorkshop(): Promise<void> {
   }
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("open_workshop");
+}
+
+/** Teams defined by the Agent Workshop library. */
+export async function fetchTeams(): Promise<TeamInfo[]> {
+  if (!inTauri) {
+    const { mockTeams } = await import("./mock");
+    return mockTeams();
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<TeamInfo[]>("teams");
+}
+
+/** Window controls for the frameless Workshop window. */
+export async function minimizeWindow(): Promise<void> {
+  if (!inTauri) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().minimize();
+}
+
+export async function closeWindow(): Promise<void> {
+  if (!inTauri) {
+    window.close();
+    return;
+  }
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().close();
 }

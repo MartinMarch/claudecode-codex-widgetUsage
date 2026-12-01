@@ -85,6 +85,15 @@ async fn agents() -> Vec<agents::AgentInfo> {
 }
 
 #[tauri::command]
+async fn teams() -> Vec<agents::TeamInfo> {
+    tauri::async_runtime::spawn_blocking(|| {
+        claude::config_dir().map_or_else(Vec::new, |root| agents::read_teams(&root))
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
 async fn open_agent(path: String) -> Result<(), String> {
     use activity::LogLevel;
 
@@ -121,18 +130,25 @@ async fn open_workshop(app: AppHandle) -> Result<(), String> {
             Ok(window)
         })()
     } else {
-        tauri::WebviewWindowBuilder::new(
+        let window = tauri::WebviewWindowBuilder::new(
             &app,
             "workshop",
             tauri::WebviewUrl::App("index.html?view=workshop".into()),
         )
         .title("Agent Workshop")
-        .inner_size(960.0, 560.0)
+        .inner_size(1040.0, 620.0)
+        .min_inner_size(760.0, 460.0)
         .resizable(true)
-        .decorations(true)
-        .transparent(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .theme(Some(tauri::Theme::Dark))
         .always_on_top(false)
         .build()
+        .inspect(|window| {
+            apply_glass(window);
+        });
+        window
     };
     window
         .and_then(|window| window.set_focus())
@@ -336,7 +352,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            snapshot, refresh, logs, platform_info, agents, open_agent, open_workshop
+            snapshot, refresh, logs, platform_info, agents, teams, open_agent, open_workshop
         ])
         .run(tauri::generate_context!())
         .expect("error while running Agent Gauge");

@@ -1,0 +1,414 @@
+/* Agent Workshop — the wide window. Same smoked glass as the widget, drawn
+   edge to edge with its own title bar. The loud thing: the team stage.
+   Agent rows stay quiet until you point at one.
+
+   This file ships with the widget bundle too, so every rule is scoped to
+   body.workshop. */
+
+body.workshop {
+  --ws-pad: 20px;                              /* chrome inset; rows align to it */
+  --ws-row-hover: rgba(238, 242, 255, 0.06);
+  --ws-row-press: rgba(238, 242, 255, 0.1);
+  --ws-on: rgba(238, 242, 255, 0.16);          /* selected filter */
+  --ws-focus: var(--codex-a);
+  --ws-glass-preview: rgba(16, 20, 34, 0.5);   /* browser preview: text needs more tint than the widget */
+  --ws-lead: var(--claude-a);
+  --ws-lead-bg: rgba(255, 211, 168, 0.12);
+  --ws-close: rgba(255, 92, 138, 0.28);
+  --ws-error: #ffb3c8;
+}
+
+/* ---------- Panel ---------- */
+
+body.workshop .widget {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  padding: 0;
+}
+
+/* Browser preview: a window-sized pane on the backdrop, so the glass reads. */
+body.workshop[data-os="browser"] .widget {
+  width: min(1040px, calc(100vw - 48px));
+  height: min(620px, calc(100vh - 48px));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 38%),
+    var(--ws-glass-preview);
+}
+
+/* ---------- Title bar ---------- */
+
+body.workshop .ws-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 8px 0 var(--ws-pad);
+}
+body.workshop .ws-mark svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--ink-dim);
+  stroke-width: 1.5;
+  pointer-events: none; /* clicks land on the drag region, not the icon */
+}
+body.workshop .ws-bar h1 {
+  font: 500 13px/1 var(--display);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+body.workshop .ws-count { color: var(--ink-faint); font-size: 11.5px; white-space: nowrap; }
+
+body.workshop .ws-controls { margin-left: auto; opacity: 1; align-items: center; }
+body.workshop .ws-controls button { width: 32px; height: 28px; }
+body.workshop .ws-controls .is-close:hover { background: var(--ws-close); color: #fff; }
+body.workshop .ws-sep { width: 1px; height: 14px; margin: 0 4px; background: var(--hair); }
+
+/* ---------- Team filter ---------- */
+
+body.workshop .ws-filters {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 4px var(--ws-pad) 12px;
+  border-bottom: 1px solid var(--hair);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+body.workshop .ws-filters[hidden] { display: none; }
+
+body.workshop .ws-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 600 12px/1 var(--text);
+  text-shadow: var(--lift);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+body.workshop .ws-chip:has(.ws-mascot) { padding-left: 7px; }
+body.workshop .ws-chip .ws-mascot { width: 16px; height: 16px; }
+body.workshop .ws-chip small { color: var(--ink-faint); font-weight: 500; }
+body.workshop .ws-chip:hover { background: var(--hair); color: var(--ink); }
+body.workshop .ws-chip.is-on { background: var(--ws-on); color: var(--ink); }
+
+/* ---------- Scroll area ---------- */
+
+body.workshop .ws-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 10px calc(var(--ws-pad) - 8px) 20px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(238, 242, 255, 0.18) transparent;
+}
+body.workshop .ws-content { max-width: 1200px; }
+
+/* ---------- Team stage: the selected team, its lead and its workflow ---------- */
+
+body.workshop .ws-stage {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 18px;
+  row-gap: 16px;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 18px 16px 20px;
+  border-radius: 12px;
+  background:
+    radial-gradient(90% 140% at 0% 0%, rgba(238, 242, 255, 0.08), transparent 65%);
+  box-shadow: inset 0 1px 0 rgba(238, 242, 255, 0.08);
+}
+body.workshop .ws-stage.no-badge { grid-template-columns: minmax(0, 1fr); }
+body.workshop .ws-badge { filter: drop-shadow(0 6px 14px rgba(4, 6, 16, 0.45)); }
+body.workshop .ws-stage-text { user-select: text; -webkit-user-select: text; }
+body.workshop .ws-stage-text h2 {
+  font: 500 21px/1.15 var(--display);
+  letter-spacing: -0.02em;
+}
+body.workshop .ws-stage-text p {
+  max-width: 70ch;
+  margin-top: 6px;
+  color: var(--ink-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Members left to right in the order they work, joined by a dotted trail. */
+body.workshop .ws-crew {
+  grid-column: 2;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 10px;
+}
+body.workshop .no-badge .ws-crew { grid-column: 1; }
+body.workshop .ws-mate { display: flex; align-items: center; gap: 8px; }
+body.workshop .ws-mate + .ws-mate::before {
+  content: "";
+  width: 22px;
+  height: 2px;
+  margin: 0 6px 0 4px;
+  background: repeating-linear-gradient(90deg, var(--ink-faint) 0 2px, transparent 2px 5px);
+}
+body.workshop .ws-mate-art { position: relative; flex: none; }
+body.workshop .ws-mate-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+body.workshop .ws-mate-text b { font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
+body.workshop .ws-mate.is-lead b { color: var(--ink); }
+body.workshop .ws-mate-text small { font-size: 10.5px; color: var(--ink-faint); }
+body.workshop .ws-mate.is-missing .ws-mate-art { opacity: 0.35; filter: grayscale(1); }
+
+/* "líder": the one warm accent outside the mascots. */
+body.workshop .ws-lead {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--ws-lead-bg);
+  color: var(--ws-lead);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+body.workshop .ws-mate-text .ws-lead { color: var(--ws-lead); }
+
+/* ---------- Groups (Todos) ---------- */
+
+body.workshop .ws-group + .ws-group { margin-top: 14px; }
+body.workshop .ws-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 700 12.5px/1.2 var(--text);
+  text-align: left;
+  text-shadow: var(--lift);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+body.workshop .ws-group-head .ws-mascot { width: 20px; height: 20px; flex: none; }
+body.workshop .ws-group-title { white-space: nowrap; }
+body.workshop .ws-group-head small { color: var(--ink-faint); font-weight: 500; }
+body.workshop .ws-group-desc {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+  color: var(--ink-faint);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.workshop .ws-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+body.workshop .ws-group-head:hover { background: var(--ws-row-hover); }
+body.workshop .ws-group-head:hover .ws-chevron,
+body.workshop .ws-group-head:focus-visible .ws-chevron { opacity: 0.7; }
+
+/* ---------- Agent rows ---------- */
+
+body.workshop .ws-list { list-style: none; display: flex; flex-direction: column; gap: 2px; }
+
+body.workshop .ws-agent {
+  display: grid;
+  /* mascot | who | model + tool | runs | tokens | last used | open */
+  grid-template-columns: 56px minmax(0, 1fr) 116px 64px 72px 92px 72px;
+  align-items: center;
+  column-gap: 16px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-shadow: var(--lift);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+body.workshop .ws-agent:hover { background: var(--ws-row-hover); }
+body.workshop .ws-agent:active { background: var(--ws-row-press); }
+
+/* Mascot on a soft floor shadow; it hops a little when you point at it. */
+body.workshop .ws-avatar { position: relative; display: grid; place-items: center; width: 56px; height: 56px; }
+body.workshop .ws-avatar > * { position: relative; z-index: 1; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+body.workshop .ws-avatar::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(4, 6, 16, 0.4);
+  filter: blur(2px);
+  transition: transform 0.25s, opacity 0.25s;
+}
+body.workshop .ws-agent:hover .ws-avatar > * { transform: translateY(-3px); }
+body.workshop .ws-agent:hover .ws-avatar::after { transform: scaleX(0.8); opacity: 0.6; }
+
+body.workshop .ws-id { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+body.workshop .ws-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.workshop .ws-name b {
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.workshop .ws-scope {
+  min-width: 0;
+  color: var(--ink-faint);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.workshop .ws-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ink-dim);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+body.workshop .ws-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+body.workshop .ws-model { font: 500 12px/1.2 var(--display); letter-spacing: -0.01em; }
+body.workshop .ws-model.is-inherited { color: var(--ink-dim); }
+body.workshop .ws-tool { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; }
+body.workshop .ws-tool .critter-svg { flex: none; width: 16px; height: 16px; }
+body.workshop .ws-tool-claude { color: var(--claude-a); }
+body.workshop .ws-tool-codex { color: var(--codex-a); }
+body.workshop .ws-tool-copilot { color: var(--copilot-a); }
+
+/* Numbers in the display face, words in the text face. */
+body.workshop .ws-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+body.workshop .ws-stat b { font: 500 15px/1.1 var(--display); letter-spacing: -0.03em; white-space: nowrap; }
+body.workshop .ws-stat.ws-when b { font: 700 13px/1.25 var(--text); letter-spacing: 0; }
+body.workshop .ws-stat small { color: var(--ink-faint); font-size: 10.5px; white-space: nowrap; }
+body.workshop .ws-stat.is-quiet b { color: var(--ink-faint); }
+
+/* Open the .md: a faint icon at rest; pointing at the row says "Abrir". */
+body.workshop .ws-open {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 11px;
+  border-radius: 99px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.2s, color 0.2s;
+}
+body.workshop .ws-open > span { opacity: 0; transform: translateX(4px); transition: opacity 0.2s, transform 0.2s; }
+body.workshop .ws-open svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.workshop .ws-agent:hover .ws-open,
+body.workshop .ws-agent:focus-visible .ws-open { background: var(--hair); color: var(--ink); }
+body.workshop .ws-agent:hover .ws-open > span,
+body.workshop .ws-agent:focus-visible .ws-open > span { opacity: 1; transform: none; }
+
+/* ---------- Empty, error, loading ---------- */
+
+body.workshop .ws-notice {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 64px 16px;
+  text-align: center;
+  color: var(--ink-dim);
+}
+body.workshop .ws-notice .critter-svg { width: 48px; height: 48px; margin-bottom: 4px; opacity: 0.85; }
+body.workshop .ws-notice h2 { font: 500 16px/1.25 var(--display); letter-spacing: -0.01em; color: var(--ink); }
+body.workshop .ws-notice.is-error h2 { color: var(--ws-error); }
+body.workshop .ws-notice p { max-width: 48ch; font-size: 13px; line-height: 1.55; user-select: text; -webkit-user-select: text; }
+body.workshop .ws-notice code { font-family: inherit; font-weight: 700; color: var(--ink); }
+body.workshop .ws-notice b { color: var(--ink); }
+
+body.workshop .ws-ghost {
+  margin-top: 6px;
+  height: 30px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--hair);
+  color: var(--ink);
+  font: 600 12.5px/1 var(--text);
+  text-shadow: var(--lift);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+body.workshop .ws-ghost:hover { background: var(--ws-on); }
+
+body.workshop .ws-loading { padding: 48px 8px; color: var(--ink-faint); text-align: center; }
+
+/* ---------- Focus ---------- */
+
+body.workshop .ws-chip:focus-visible,
+body.workshop .ws-ghost:focus-visible { outline: 2px solid var(--ws-focus); outline-offset: 1px; }
+body.workshop .ws-agent:focus-visible,
+body.workshop .ws-group-head:focus-visible { outline: 2px solid var(--ws-focus); outline-offset: -2px; background: var(--ws-row-hover); }
+
+/* ---------- Narrow window (down to the 760 px minimum) ---------- */
+
+@media (max-width: 900px) {
+  body.workshop { --ws-pad: 16px; }
+  body.workshop .ws-agent {
+    grid-template-columns: 48px minmax(0, 1fr) 104px 58px 66px 86px 30px;
+    column-gap: 12px;
+  }
+  body.workshop .ws-avatar { width: 48px; height: 48px; }
+  body.workshop .ws-avatar::after { left: 10px; right: 10px; bottom: 2px; }
+  body.workshop .ws-open { padding: 0 8px; }
+  body.workshop .ws-open > span { display: none; }
+  body.workshop .ws-stage { padding: 16px 12px 18px; column-gap: 14px; }
+  body.workshop .ws-stage-text h2 { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.workshop .ws-agent:hover .ws-avatar > *,
+  body.workshop .ws-agent:hover .ws-avatar::after { transform: none; }
+  body.workshop .ws-open > span { transform: none; }
+}
