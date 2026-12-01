@@ -412,3 +412,18 @@ body.workshop .ws-group-head:focus-visible { outline: 2px solid var(--ws-focus);
   body.workshop .ws-agent:hover .ws-avatar::after { transform: none; }
   body.workshop .ws-open > span { transform: none; }
 }
+
+body.workshop .ws-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  max-width: min(560px, 90vw);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(40, 14, 26, 0.92);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 92, 138, 0.4);
+  color: #ffd6e2;
+  font: 500 12.5px/1.4 var(--text);
+  z-index: 50;
+}

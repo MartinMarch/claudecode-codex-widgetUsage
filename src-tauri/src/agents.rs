@@ -176,6 +176,20 @@ pub fn open(path: &Path) -> bool {
         });
 
     if let Some(editor) = editor {
+        // `code.cmd` is a batch shim next to the real `Code.exe` (bin\..\Code.exe).
+        // Launching the exe directly avoids a hidden console that a windowed app
+        // can lose the launch in.
+        #[cfg(windows)]
+        if has_extension(&editor, "cmd") {
+            if let Some(exe) = editor
+                .parent()
+                .and_then(Path::parent)
+                .map(|dir| dir.join("Code.exe"))
+                .filter(|exe| exe.is_file())
+            {
+                return Command::new(exe).arg("--new-window").arg(path).spawn().is_ok();
+            }
+        }
         #[cfg(windows)]
         if has_extension(&editor, "cmd") {
             use std::os::windows::process::CommandExt;
@@ -716,3 +730,4 @@ mod tests {
         }
     }
 }
+

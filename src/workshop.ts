@@ -293,7 +293,18 @@ export async function startWorkshop(root: HTMLElement): Promise<void> {
     const pick = el.closest<HTMLElement>("[data-team]");
     if (pick) return select(pick.dataset.team ?? ALL);
     const agent = el.closest<HTMLElement>(".ws-agent");
-    if (agent?.dataset.path) void openAgent(agent.dataset.path).catch(() => undefined);
+    if (agent?.dataset.path) {
+      void openAgent(agent.dataset.path).catch((err) => {
+        // Say why, instead of failing silently.
+        const msg = typeof err === "string" ? err : "No se pudo abrir el archivo.";
+        const toast = document.createElement("div");
+        toast.className = "ws-toast";
+        toast.setAttribute("role", "alert");
+        toast.textContent = msg;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 5000);
+      });
+    }
   });
 
   await load();
