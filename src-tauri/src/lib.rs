@@ -2,13 +2,16 @@ mod activity;
 mod chats;
 mod chats_claude;
 mod chats_codex;
+mod chats_copilot;
 mod chats_remote;
 mod claude;
 mod cloud_claude;
 mod codex;
 mod codex_live;
+mod copilot;
 mod model;
 mod tail;
+mod watcher;
 
 use model::Snapshot;
 use serde::Serialize;
@@ -26,6 +29,7 @@ struct Sources {
     claude: Mutex<claude::ClaudeSource>,
     codex: Mutex<codex_live::CodexLive>,
     cloud: Mutex<cloud_claude::CloudClaude>,
+    copilot: Mutex<copilot::CopilotSource>,
 }
 
 #[tauri::command]
@@ -42,9 +46,11 @@ async fn snapshot(sources: State<'_, Sources>) -> Result<Snapshot, String> {
         Some(live) => codex_live::overlay(codex_local, &live),
         None => codex_local,
     };
+    let copilot = sources.copilot.lock().await.read().await;
     Ok(Snapshot {
         claude,
         codex,
+        copilot,
         projects,
         environments,
         taken_at: chrono::Utc::now().to_rfc3339(),
@@ -58,6 +64,7 @@ async fn refresh(sources: State<'_, Sources>) -> Result<(), String> {
     sources.claude.lock().await.force_next();
     sources.codex.lock().await.force_next();
     sources.cloud.lock().await.force_next();
+    sources.copilot.lock().await.force_next();
     chats_remote::force_next();
     Ok(())
 }
@@ -247,6 +254,7 @@ pub fn run() {
             claude: Mutex::new(claude::ClaudeSource::new()),
             codex: Mutex::new(codex_live::CodexLive::new()),
             cloud: Mutex::new(cloud_claude::CloudClaude::new()),
+            copilot: Mutex::new(copilot::CopilotSource::new()),
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -259,6 +267,7 @@ pub fn run() {
             window.show()?;
             build_tray(app.handle())?;
             activity::record("App", activity::LogLevel::Ok, "Widget iniciado");
+            watcher::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![snapshot, refresh, logs, platform_info])

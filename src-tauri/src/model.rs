@@ -7,6 +7,7 @@ use serde::Serialize;
 pub enum Provider {
     Claude,
     Codex,
+    Copilot,
 }
 
 /// One rate-limit window (e.g. the rolling 5 hour session, or the weekly cap).
@@ -98,6 +99,7 @@ pub struct Chat {
 #[serde(rename_all = "kebab-case")]
 pub enum CrewKind {
     Codex,
+    Copilot,
     CodexSub,
     ClaudeChat,
     ClaudeSub,
@@ -151,6 +153,7 @@ pub struct Environment {
 pub struct Snapshot {
     pub claude: ProviderUsage,
     pub codex: ProviderUsage,
+    pub copilot: ProviderUsage,
     pub projects: Vec<Project>,
     pub environments: Vec<Environment>,
     pub taken_at: String,

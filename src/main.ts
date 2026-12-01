@@ -3,15 +3,31 @@ import "@fontsource-variable/manrope";
 import "./styles.css";
 
 import { fetchLogs, fetchPlatform, fetchSnapshot, fitWindow, hideWindow, refreshNow } from "./api";
-import { bossCritter, claudeCritter, codexCritter, fillCritter, whip } from "./critters";
+import { bossCritter, claudeCritter, codexCritter, copilotCritter, fillCritter, whip } from "./critters";
 import { duration, folder, projection, since, tokens } from "./format";
 import { gauge } from "./gauge";
 import type { CrewMember, LogEntry, Project, Provider, ProviderUsage, Snapshot } from "./types";
 
 const POLL_MS = 20_000;
-const NAMES = { claude: "Claude Code", codex: "Codex" } as const;
-const HOT = { claude: 80, codex: 85 } as const;
-const KIND_LABEL = { codex: "Codex", "codex-sub": "Subagente de Codex", "claude-chat": "Chat de Claude", "claude-sub": "Subagente" } as const;
+const NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot" } as const;
+const HOT = { claude: 80, codex: 85, copilot: 85 } as const;
+const KIND_LABEL = {
+  codex: "Codex",
+  "codex-sub": "Subagente de Codex",
+  "claude-chat": "Chat de Claude",
+  "claude-sub": "Subagente",
+  copilot: "Copilot",
+} as const;
+
+/** Which tool a crew member belongs to. */
+const kindProvider = (kind: CrewMember["kind"]): Provider =>
+  kind.startsWith("codex") ? "codex" : kind === "copilot" ? "copilot" : "claude";
+
+function critterFor(provider: Provider, opts: { small?: boolean; awake?: boolean } = {}): string {
+  if (provider === "codex") return codexCritter(opts);
+  if (provider === "copilot") return copilotCritter(opts);
+  return claudeCritter(opts);
+}
 
 const root = document.getElementById("app")!;
 let last: Snapshot | null = null;
@@ -94,7 +110,7 @@ function ctx(percent: number | null, approx: boolean, provider: Provider): strin
 
 function account(u: ProviderUsage, working: boolean): string {
   const name = NAMES[u.provider];
-  const critter = `<div class="critter"><span class="puff"></span>${u.provider === "claude" ? claudeCritter() : codexCritter()}</div>`;
+  const critter = `<div class="critter"><span class="puff"></span>${critterFor(u.provider)}</div>`;
   if (u.status !== "ok" || !u.primary) {
     return `
     <section class="acc acc-${u.provider} is-empty" aria-label="${name}">
@@ -137,7 +153,7 @@ function account(u: ProviderUsage, working: boolean): string {
 
 function mate(m: CrewMember): string {
   const small = m.kind === "codex-sub" || m.kind === "claude-sub";
-  const art = m.kind.startsWith("codex") ? codexCritter({ small, awake: !m.asleep }) : claudeCritter({ small, awake: !m.asleep });
+  const art = critterFor(kindProvider(m.kind), { small, awake: !m.asleep });
   const state = m.asleep ? " is-asleep" : m.working ? "" : " is-idle";
   return `<span class="mate${state}" title="${esc(m.name)}"><span class="sweat"></span>${m.asleep ? `<span class="zzz">z</span>` : ""}${art}</span>`;
 }
@@ -154,10 +170,10 @@ function project(p: Project, envName?: string): string {
   const waiting =
     boss && !p.working && !p.asleep && !p.crew.length ? `<span class="waiting">esperando tu respuesta</span>` : "";
   const list = [
-    boss ? whoRow("claude", boss.title, "jefe", boss.working, boss.contextPercent == null ? "–" : `${Math.round(boss.contextPercent)} %`) : "",
+    boss ? whoRow(boss.provider, boss.title, "jefe", boss.working, boss.contextPercent == null ? "–" : `${Math.round(boss.contextPercent)} %`) : "",
     ...p.crew.map((m) =>
       whoRow(
-        m.kind.startsWith("codex") ? "codex" : "claude",
+        kindProvider(m.kind),
         m.name,
         KIND_LABEL[m.kind],
         m.working,
@@ -168,9 +184,9 @@ function project(p: Project, envName?: string): string {
   return `
   <section class="proj${p.working ? " is-working" : ""}${p.asleep ? " is-asleep" : ""}${boss ? "" : " no-boss"}" tabindex="0" title="${esc(p.cwd ?? "")}">
     <div class="proj-head"><span class="proj-name">${esc(p.name || folder(p.cwd))}${envName ? `<span class="env-tag">${esc(envName)}</span>` : ""}</span>
-      ${boss ? ctx(boss.contextPercent, boss.contextApprox, "claude") : ""}</div>
+      ${boss ? ctx(boss.contextPercent, boss.contextApprox, boss.provider) : ""}</div>
     <div class="stage">
-      ${boss ? `<div class="boss">${p.asleep ? `<span class="zzz">z</span>` : ""}${bossCritter(!p.asleep)}${whip()}</div>` : ""}
+      ${boss ? `<div class="boss">${p.asleep ? `<span class="zzz">z</span>` : ""}${boss.provider === "claude" ? bossCritter(!p.asleep) : critterFor(boss.provider, { awake: !p.asleep })}${whip()}</div>` : ""}
       <div class="crew">${crew}${more}${waiting}</div>
     </div>
     <div class="reveal"><div>${list}</div></div>
@@ -179,10 +195,10 @@ function project(p: Project, envName?: string): string {
 
 /** Which tools have something working right now (drives the walking critters). */
 function workingTools(s: Snapshot): Record<Provider, boolean> {
-  const out = { claude: false, codex: false };
+  const out = { claude: false, codex: false, copilot: false };
   for (const p of s.projects) {
-    if (p.boss?.working) out.claude = true;
-    for (const m of p.crew) if (m.working) out[m.kind.startsWith("codex") ? "codex" : "claude"] = true;
+    if (p.boss?.working) out[p.boss.provider] = true;
+    for (const m of p.crew) if (m.working) out[kindProvider(m.kind)] = true;
   }
   return out;
 }
@@ -225,7 +241,7 @@ function render(s: Snapshot, prev: Snapshot | null) {
   root.innerHTML = `
   <header class="bar-top" data-tauri-drag-region>
     <span class="updated" data-tauri-drag-region>Actualizado ${since(s.takenAt)}</span>
-    <span class="pill" data-tauri-drag-region>${pill(s.claude)}${pill(s.codex)}</span>
+    <span class="pill" data-tauri-drag-region>${pill(s.claude)}${pill(s.codex)}${pill(s.copilot)}</span>
     <span class="controls${hasAlert() ? " has-alert" : ""}">
       <button type="button" data-act="refresh" class="${refreshing ? "is-spinning" : ""}" aria-label="Actualizar ahora" title="Actualizar ahora">
         <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 3v3h-3"/></svg>
@@ -241,7 +257,7 @@ function render(s: Snapshot, prev: Snapshot | null) {
       </button>
     </span>
   </header>
-  ${infoOpen ? infoPanel() : `<div class="accounts">${account(s.claude, busy.claude)}${account(s.codex, busy.codex)}</div>`}
+  ${infoOpen ? infoPanel() : `<div class="accounts">${account(s.claude, busy.claude)}${account(s.codex, busy.codex)}${account(s.copilot, busy.copilot)}</div>`}
   ${
     infoOpen
       ? ""
@@ -253,7 +269,7 @@ function render(s: Snapshot, prev: Snapshot | null) {
   }`;
 
   // Live usage: when a percentage rose since the last reading, bump it and float "+N %".
-  for (const u of [s.claude, s.codex]) {
+  for (const u of [s.claude, s.codex, s.copilot]) {
     const before = prev?.[u.provider].primary?.usedPercent;
     const now = u.primary?.usedPercent;
     if (before == null || now == null || Math.round(now) <= Math.round(before)) continue;
@@ -340,5 +356,28 @@ window.addEventListener("blur", setFocus);
 setFocus();
 tick();
 setInterval(tick, POLL_MS);
+
+// Instant sync: the backend watches the CLIs' folders and says when something changed.
+let ticking = false;
+let again = false;
+async function tickNow() {
+  if (ticking) {
+    again = true;
+    return;
+  }
+  ticking = true;
+  try {
+    await tick();
+  } finally {
+    ticking = false;
+    if (again) {
+      again = false;
+      void tickNow();
+    }
+  }
+}
+if ("__TAURI_INTERNALS__" in window) {
+  void import("@tauri-apps/api/event").then(({ listen }) => listen("activity-changed", () => void tickNow()));
+}
 // Countdowns and "updated" text without re-reading data.
 setInterval(() => last && !document.hidden && render(last, null), 30_000);

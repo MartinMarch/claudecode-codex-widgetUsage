@@ -1,6 +1,6 @@
 // Mirrors src-tauri/src/model.rs. Keep both in sync.
 
-export type Provider = "claude" | "codex";
+export type Provider = "claude" | "codex" | "copilot";
 export type Status = "ok" | "unavailable" | "error";
 
 export interface LimitWindow {
@@ -45,7 +45,7 @@ export interface Chat {
   moreSubagents: number;
 }
 
-export type CrewKind = "codex" | "codex-sub" | "claude-chat" | "claude-sub";
+export type CrewKind = "codex" | "codex-sub" | "claude-chat" | "claude-sub" | "copilot";
 
 export interface CrewMember {
   id: string;
@@ -81,6 +81,7 @@ export interface Environment {
 export interface Snapshot {
   claude: ProviderUsage;
   codex: ProviderUsage;
+  copilot: ProviderUsage;
   projects: Project[];
   environments: Environment[];
   takenAt: string;

@@ -43,6 +43,10 @@ pub fn read_head(path: &Path, max_bytes: u64) -> String {
 
 pub fn activity(path: &Path, now: SystemTime) -> Option<(String, bool, bool)> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
+    activity_at(modified, now)
+}
+
+pub fn activity_at(modified: SystemTime, now: SystemTime) -> Option<(String, bool, bool)> {
     let age = now.duration_since(modified).unwrap_or_default().as_secs();
     if age > LIST_SECS {
         return None;

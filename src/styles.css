@@ -452,3 +452,34 @@ body.compact .pill-codex { flex-direction: row-reverse; }
 
 /* Says "used" next to the number: Codex's /status shows what is left instead. */
 .used-label { margin-left: 5px; font-size: 10.5px; font-weight: 600; color: var(--ink-faint); align-self: center; }
+
+/* ---------- Copilot (violet) ---------- */
+
+:root { --copilot-a: #d4bcff; --copilot-b: #a371f7; }
+.gauge-copilot .stop-a { stop-color: var(--copilot-a); }
+.gauge-copilot .stop-b { stop-color: var(--copilot-b); }
+.gauge-copilot .fill { filter: drop-shadow(0 0 4px rgba(163, 113, 247, 0.55)); }
+.gauge-copilot .ghost, .gauge-copilot .ghost-dot { stroke: var(--copilot-a); }
+.acc-copilot .puff { color: var(--copilot-a); }
+.acc-copilot .bar i { background: linear-gradient(90deg, var(--copilot-a), var(--copilot-b)); }
+.dot-copilot { background: var(--copilot-b); --glow: rgba(163, 113, 247, 0.6); }
+.fill-copilot .fc-full .critter-svg { filter: drop-shadow(0 0 5px rgba(163, 113, 247, 0.6)); }
+body.compact .pill { gap: 6px; }
+body.compact .pill-item { gap: 6px; font-size: 19px; }
+body.compact .fill-critter, body.compact .fill-critter .critter-svg { width: 36px; height: 36px; }
+
+/* Compact with three accounts: same order for all, controls float on hover. */
+body.compact .bar-top { position: relative; }
+body.compact .pill { justify-content: space-around; gap: 4px; }
+body.compact .pill-codex { flex-direction: row; }
+body.compact .pill-item { gap: 5px; font-size: 18px; }
+body.compact .fill-critter, body.compact .fill-critter .critter-svg { width: 32px; height: 32px; }
+body.compact .controls {
+  position: absolute;
+  right: -4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(18, 22, 36, 0.85);
+}
+body.compact .controls.has-alert { opacity: 0; }
+body.compact .widget:hover .controls { opacity: 1; }

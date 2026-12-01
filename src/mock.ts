@@ -17,6 +17,8 @@ export function mockSnapshot(): Snapshot {
       message: "La sesión de Claude Code caducó. Abre `claude` una vez para renovarla." };
     base.codex = { ...base.codex, status: "unavailable", primary: null, secondary: null, tokens5h: null, plan: null,
       message: "Codex no está instalado en este equipo." };
+    base.copilot = { ...base.copilot, status: "unavailable", primary: null, plan: null, observedAt: null,
+      message: "Inicia sesión en Copilot CLI (`copilot`, luego `/login`)." };
     base.projects = [];
     base.environments = base.environments.filter((env) => env.kind === "local");
   }
@@ -51,6 +53,16 @@ function normal(): Snapshot {
       tokens5h: 2_310_000,
       observedAt: new Date(now - 4 * 60_000).toISOString(),
     },
+    copilot: {
+      provider: "copilot",
+      status: "ok",
+      message: null,
+      plan: "free",
+      primary: { usedPercent: 12, resetsAt: "2027-01-01T00:00:00.000Z", windowMinutes: 43200 },
+      secondary: null,
+      tokens5h: null,
+      observedAt: at(0),
+    },
     environments: [
       { id: "local", name: "Este PC", kind: "local" },
       { id: remoteEnv, name: "beelink", kind: "ssh" },
@@ -74,6 +86,7 @@ function normal(): Snapshot {
           { id: "x2", kind: "codex", name: "Erdos", working: true, asleep: false, contextPercent: 37, lastActivity: at(-0.1) },
           { id: "x3", kind: "codex", name: "Newton", working: true, asleep: false, contextPercent: 54, lastActivity: at(-0.15) },
           { id: "a1", kind: "claude-sub", name: "Buscar tests", working: true, asleep: false, contextPercent: null, lastActivity: at(-0.2) },
+          { id: "p1", kind: "copilot", name: "claudecode-codex-widgetUsage", working: true, asleep: false, contextPercent: null, lastActivity: at(-0.3) },
           { id: "x4", kind: "codex", name: "graphify", working: false, asleep: false, contextPercent: 23, lastActivity: at(-1) },
         ],
         moreCrew: 0,

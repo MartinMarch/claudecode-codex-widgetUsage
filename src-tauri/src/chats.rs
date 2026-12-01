@@ -1,6 +1,6 @@
 use crate::model::{Chat, CrewKind, CrewMember, EnvKind, Environment, Project, Provider, Subagent};
 use crate::tail::folder_name;
-use crate::{chats_claude, chats_codex, chats_remote, claude, codex};
+use crate::{chats_claude, chats_codex, chats_copilot, chats_remote, claude, codex, copilot};
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
@@ -79,8 +79,12 @@ fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
     let boss_index = chats
         .iter()
         .enumerate()
-        .filter(|(_, chat)| chat.provider == Provider::Claude)
-        .max_by(|(_, a), (_, b)| a.last_activity.cmp(&b.last_activity))
+        .filter(|(_, chat)| chat.provider != Provider::Codex)
+        .max_by(|(_, a), (_, b)| {
+            (a.provider == Provider::Claude)
+                .cmp(&(b.provider == Provider::Claude))
+                .then_with(|| a.last_activity.cmp(&b.last_activity))
+        })
         .map(|(index, _)| index);
     let mut boss = boss_index.map(|index| chats.remove(index));
     let cwd = boss
@@ -102,6 +106,7 @@ fn project(id: String, env_id: &str, mut chats: Vec<Chat>) -> Project {
     for chat in chats {
         let kind = match chat.provider {
             Provider::Claude => CrewKind::ClaudeChat,
+            Provider::Copilot => CrewKind::Copilot,
             Provider::Codex => {
                 crew.extend(subagent_members(chat.subagents, CrewKind::CodexSub));
                 CrewKind::Codex
@@ -168,6 +173,9 @@ pub fn read_all(now: SystemTime, cloud: Vec<Chat>) -> (Vec<Environment>, Vec<Pro
     all.extend(cloud);
     if let Some(home) = codex::home() {
         all.extend(chats_codex::read(&home, now));
+    }
+    if let Some(home) = copilot::home() {
+        all.extend(chats_copilot::read(&home, now));
     }
     let now_ms = now
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -377,6 +385,22 @@ mod tests {
                 "project-3"
             ]
         );
+    }
+
+    #[test]
+    fn newest_copilot_is_boss_without_claude() {
+        let projects = group(vec![chat(1, Provider::Copilot), chat(2, Provider::Copilot)]);
+        let boss = projects[0].boss.as_ref().unwrap();
+        assert_eq!(boss.id, "2");
+        assert_eq!(boss.provider, Provider::Copilot);
+        assert_eq!(projects[0].crew[0].kind, CrewKind::Copilot);
+    }
+
+    #[test]
+    fn claude_is_boss_and_copilot_joins_the_crew() {
+        let projects = group(vec![chat(1, Provider::Claude), chat(2, Provider::Copilot)]);
+        assert_eq!(projects[0].boss.as_ref().unwrap().provider, Provider::Claude);
+        assert_eq!(projects[0].crew[0].kind, CrewKind::Copilot);
     }
 
     fn subagent(second: u8, working: bool) -> Subagent {
