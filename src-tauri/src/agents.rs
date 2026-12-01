@@ -190,14 +190,16 @@ pub fn open(path: &Path) -> bool {
             // expansion disabled preserves shell characters in file names.
             return Command::new(PathBuf::from(system_root).join("System32/cmd.exe"))
                 .args(["/d", "/v:off", "/s", "/c"])
-                .raw_arg(r#"""%AG_WORKSHOP_EDITOR%" "%AG_WORKSHOP_FILE%"""#)
+                // A new window keeps the file local: VS Code otherwise sends it to the
+                // last active window, which may be a remote (SSH) one where it fails.
+                .raw_arg(r#"""%AG_WORKSHOP_EDITOR%" --new-window "%AG_WORKSHOP_FILE%"""#)
                 .env("AG_WORKSHOP_EDITOR", editor)
                 .env("AG_WORKSHOP_FILE", path)
                 .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                 .spawn()
                 .is_ok();
         }
-        return Command::new(editor).arg(path).spawn().is_ok();
+        return Command::new(editor).arg("--new-window").arg(path).spawn().is_ok();
     }
 
     #[cfg(windows)]
